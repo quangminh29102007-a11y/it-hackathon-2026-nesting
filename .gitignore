@@ -1,0 +1,18 @@
+# build outputs
+/nester
+/validate
+/build/
+*.o
+gmon.out
+
+# dataset (download with scripts/get_dataset.sh)
+/data/
+
+# run outputs
+/results/
+/out/
+*.out.json
+out_*.json
+out_*.svg
+frames/
+__pycache__/

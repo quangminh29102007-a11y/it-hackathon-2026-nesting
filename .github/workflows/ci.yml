@@ -1,0 +1,64 @@
+name: build-solve-validate
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:          # "Run workflow" button in the Actions tab
+    inputs:
+      files:
+        description: "How many dataset files to solve"
+        default: "5"
+      seconds:
+        description: "Seconds per file"
+        default: "20"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build (make)
+        run: make -j2
+
+      - name: Build (CMake) - check it also compiles this way
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build -j2
+
+      - name: Statement example must be valid
+        run: |
+          ./nester samples/example_statement.json out_example.json --time 5
+          ./validate samples/example_statement.json out_example.json
+
+      - name: Circles + concave sample must be valid
+        run: |
+          ./nester samples/sample_circles_concave.json out_cc.json --time 10 --svg out_cc.svg
+          ./validate samples/sample_circles_concave.json out_cc.json
+
+      - name: Download training dataset
+        run: bash scripts/get_dataset.sh data
+
+      - name: Solve + validate dataset files
+        run: |
+          mkdir -p results
+          cp out_cc.svg results/
+          bash scripts/run_all.sh data/train results "${{ github.event.inputs.seconds || '20' }}" "${{ github.event.inputs.files || '5' }}"
+
+      - name: Summary table
+        if: always()
+        run: |
+          {
+            echo "### Results"
+            echo
+            echo "| file | valid | n | waste mm² | utilization % | seconds |"
+            echo "|---|---|---|---|---|---|"
+            tail -n +2 results/summary.csv | awk -F, '{printf "| %s | %s | %s | %s | %s | %s |\n",$1,$2,$3,$4,$5,$6}'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results
+          path: results
